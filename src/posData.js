@@ -1,9 +1,9 @@
 export async function getPosDataByid(id, mysqlConn) {
-    const data = {}
+  const data = {};
 
-    try {
-        const [header] = await mysqlConn.execute(
-            `SELECT 
+  try {
+    const [header] = await mysqlConn.execute(
+      `SELECT 
             A.id as bon_id, 
             A.store_no, 
             A.sales_date as bon_date, 
@@ -16,14 +16,12 @@ export async function getPosDataByid(id, mysqlConn) {
             A.time_stamp as timestamp
             FROM 
             sales_summary A left join sales_site B on B.sales_summary_id=A.id
-            WHERE 
-            A.id = ?`,
-            [id]
-        );
+            WHERE A.id = ?`,
+      [id],
+    );
 
-
-        const [items] = await mysqlConn.execute(
-            `SELECT
+    const [items] = await mysqlConn.execute(
+      `SELECT
             A.id as line_id, 
             A.sales_summary_id as bon_id, 
             A.dept_no, A.class_no, A.sku, A.sku_promo, A.sku_promo_adhoc,
@@ -33,13 +31,12 @@ export async function getPosDataByid(id, mysqlConn) {
             A.time_stamp as timestamp
             FROM
             sales_item A left join sales_item_discount B on B.sales_item_id= A.id
-            WHERE
-            A.sales_summary_id = ?`,
-            [id]
-        )
+            WHERE A.sales_summary_id = ?`,
+      [id],
+    );
 
-        const [payments] = await mysqlConn.execute(
-            `SELECT
+    const [payments] = await mysqlConn.execute(
+      `SELECT
             A.id as line_id, 
             A.sales_summary_id as bon_id, 
             A.method, A.code, A.card_no, A.amount, A.approval_code,
@@ -49,17 +46,15 @@ export async function getPosDataByid(id, mysqlConn) {
             sales_payment A
             WHERE
             A.sales_summary_id = ?`,
-            [id]
-        )
+      [id],
+    );
 
+    data.header = header;
+    data.items = items;
+    data.payments = payments;
 
-        data.header = header
-        data.items = items
-        data.payments = payments
-
-
-        return data
-    } catch (err) {
-        throw err
-    }
+    return data;
+  } catch (err) {
+    throw err;
+  }
 }
