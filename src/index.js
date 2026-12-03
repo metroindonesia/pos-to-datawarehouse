@@ -11,7 +11,7 @@ dotenv.config();
 const PORT = process.env.PORT || 3900;
 const CRON_SCHEDULE = process.env.CRON_SCHEDULE || "*/5 * * * *";
 
-// PostgreSQL client initialization
+// Inisialisasi PostgreSQL Client
 const pgp = pgPromise();
 const pgDb = pgp({
   host: process.env.PG_HOST || "localhost",
@@ -19,9 +19,14 @@ const pgDb = pgp({
   user: process.env.PG_USER || "postgres",
   password: process.env.PG_PASSWORD || "",
   database: process.env.PG_DATABASE || "datawh",
+  max: 10,
+  idleTimeoutMillis: 60000,
+  connectionTimeoutMillis: 60000, // Naikkan ke 60 detik
+  keepAlive: true, // Wajib untuk mencegah ECONNRESET
+  keepAliveInitialDelayMillis: 10000,
 });
 
-// MySQL Connection Pool (persistent)
+// MySQL Connection Pool (Konfigurasi Anti-ECONNRESET)
 const mysqlPool = mysql.createPool({
   host: process.env.MYSQL_HOST || "localhost",
   port: parseInt(process.env.MYSQL_PORT || "3306", 10),
@@ -31,13 +36,17 @@ const mysqlPool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  connectTimeout: 60000,
+  maxIdle: 5,
+  idleTimeout: 60000,
 });
 
-// Function to check database connections
+// Pengecekan koneksi database saat start
 async function checkConnections() {
   console.log("Checking database connections...");
 
-  // Test MySQL
   try {
     const conn = await mysqlPool.getConnection();
     conn.release();
@@ -47,10 +56,9 @@ async function checkConnections() {
     throw error;
   }
 
-  // Test PostgreSQL
   try {
     const obj = await pgDb.connect();
-    obj.done(); // release connection
+    obj.done();
     console.log("PostgreSQL connection test: SUCCESS");
   } catch (error) {
     console.error("PostgreSQL connection test: FAILED -", error.message);
@@ -58,7 +66,6 @@ async function checkConnections() {
   }
 }
 
-// Start the service if connections are successful
 async function start() {
   try {
     await checkConnections();
@@ -76,19 +83,18 @@ async function start() {
     // 1. Cron Job Configuration
     cron.schedule(CRON_SCHEDULE, async () => {
       console.log(`[${new Date().toISOString()}] Triggering scheduled sync (Cron: ${CRON_SCHEDULE})...`);
-      await syncData(mysqlPool, pgDb);
+      await dataSynchronize(mysqlPool, pgDb);
     });
     console.log(`Cron job scheduled with expression: "${CRON_SCHEDULE}"`);
 
     // 2. HTTP Server Configuration
     const server = http.createServer(async (req, res) => {
-      // Set headers
       res.setHeader("Content-Type", "application/json");
 
       if (req.method === "POST") {
         if (req.url === "/sync") {
-          // Trigger sync asynchronously so HTTP request returns quickly
-          syncData(mysqlPool, pgDb).catch((err) => console.error("Sync failed:", err));
+          // Trigger sinkronisasi secara asynchronous
+          dataSynchronize(mysqlPool, pgDb).catch((err) => console.error("Sync failed:", err));
 
           res.writeHead(202);
           res.end(
